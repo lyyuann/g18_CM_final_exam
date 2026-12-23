@@ -42,6 +42,19 @@ kubectl apply -f k8s/app/00-namespace.yaml
 echo "[4/8] 部署 ConfigMap..."
 kubectl apply -f k8s/app/01-configmap.yaml
 
+# 4.5 凭据检测：Secret 不存在时自动生成（环境变量已设）或提示中止
+if ! kubectl get secret task-service-secrets -n task-service &>/dev/null; then
+    if [ -n "$DB_USERNAME" ] && [ -n "$DB_PASSWORD" ] && [ -n "$GRAFANA_ADMIN_PASSWORD" ]; then
+        echo "  -> 检测到凭据环境变量，自动生成 Secret..."
+        bash scripts/create-secret.sh --non-interactive
+    else
+        echo "  ERROR: Secret 'task-service-secrets' 不存在。"
+        echo "    方式一：bash scripts/create-secret.sh   （交互式输入，推荐）"
+        echo "    方式二：设置环境变量 DB_USERNAME / DB_PASSWORD / GRAFANA_ADMIN_PASSWORD 后重跑"
+        exit 1
+    fi
+fi
+
 # 5. 部署存储层（必须先于应用就绪）
 echo "[5/8] 部署存储层（PVC + h2-server）..."
 kubectl apply -f k8s/app/05-h2-db.yaml

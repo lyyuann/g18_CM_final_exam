@@ -10,7 +10,9 @@ RUN mvn package -DskipTests -B
 
 # ============ Stage 2: Runtime ============
 FROM eclipse-temurin:17-jre-alpine
-RUN addgroup -S app && adduser -S app -G app
+# 显式指定 UID/GID 1000：busybox adduser -S 隐式分配存在跨版本漂移风险，
+# securityContext.runAsUser 需与镜像 USER 确定性对齐
+RUN addgroup -g 1000 app && adduser -u 1000 -S -G app -h /home/app app
 WORKDIR /app
 COPY --from=builder /app/target/*.jar app.jar
 # 清理 maven 缓存残留，减小镜像体积

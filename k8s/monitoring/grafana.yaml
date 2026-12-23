@@ -67,8 +67,10 @@ spec:
           env:
             - name: GF_SECURITY_ADMIN_USER
               value: "admin"
-            - name: GF_SECURITY_ADMIN_PASSWORD
-              value: "admin123"
+            # 密码经 Secret 文件注入（Grafana __FILE 机制）：
+            # 不进进程 env、不入仓库；Secret 由 scripts/create-secret.sh 生成
+            - name: GF_SECURITY_ADMIN_PASSWORD__FILE
+              value: /etc/grafana/secrets/admin_password
             - name: GF_USERS_ALLOW_ORG_CREATE
               value: "false"
           volumeMounts:
@@ -80,6 +82,9 @@ spec:
               mountPath: /var/lib/grafana/dashboards
             - name: storage
               mountPath: /var/lib/grafana
+            - name: grafana-secrets
+              mountPath: /etc/grafana/secrets
+              readOnly: true
           resources:
             requests:
               memory: "128Mi"
@@ -106,6 +111,12 @@ spec:
         - name: storage
           persistentVolumeClaim:
             claimName: grafana-pvc
+        - name: grafana-secrets
+          secret:
+            secretName: task-service-secrets
+            items:
+              - key: GRAFANA_ADMIN_PASSWORD
+                path: admin_password
 ---
 apiVersion: v1
 kind: Service
