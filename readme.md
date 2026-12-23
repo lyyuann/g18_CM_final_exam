@@ -88,31 +88,45 @@ cd src && mvn test
 ## 项目结构
 
 ```
+├── .github/                    # GitHub 协作模板
+│   ├── pull_request_template.md
+│   └── ISSUE_TEMPLATE/         # feature / bug 模板
+├── assets/
+│   └── screenshot/             # 部署过程截图（命名规范见目录内 README）
+├── docker/
+│   └── h2-server/
+│       └── Dockerfile          # H2 数据库镜像（TCP Server 模式）
+├── docs/
+│   └── git-workflow.md         # Git 协作工作流规范
+├── k8s/
+│   ├── app/                    # 应用编排
+│   │   ├── 00-namespace.yaml
+│   │   ├── 01-configmap.yaml
+│   │   ├── 02-secret.example.yaml   # Secret 键契约模板（真实值由脚本生成）
+│   │   ├── 03-deployment.yaml
+│   │   ├── 04-hpa.yaml
+│   │   └── 05-h2-db.yaml       # PVC + h2-server 数据库
+│   └── monitoring/             # 监控栈
+│       ├── prometheus.yaml
+│       ├── grafana.yaml
+│       ├── kube-state-metrics.yaml
+│       └── node-exporter.yaml
+├── scripts/
+│   └── create-secret.sh        # 凭据生成（敏感值不入 Git）
+├── src/                        # SpringBoot 应用
+│   ├── Dockerfile              # 多阶段构建（非 root，UID 1000）
+│   ├── pom.xml
+│   ├── src/main/...            # 应用代码
+│   └── src/test/...            # 单元测试（15 用例）
 ├── setup.sh                    # 环境一键搭建
 ├── deploy.sh                   # 部署一键执行
 ├── verify.sh                   # 验证脚本
 ├── fault-test.sh               # 故障注入测试
 ├── load-dashboard.sh           # Grafana 面板加载
 ├── grafana-dashboard.json      # 自定义监控面板
-├── src/                        # SpringBoot 应用
-│   ├── Dockerfile              # 多阶段构建
-│   ├── pom.xml
-│   └── src/main/...
-├── k8s/
-│   ├── app/                    # 应用编排
-│   │   ├── 00-namespace.yaml
-│   │   ├── 01-configmap.yaml
-│   │   ├── 02-secret.yaml
-│   │   ├── 03-deployment.yaml
-│   │   └── 04-hpa.yaml
-│   └── monitoring/             # 监控栈
-│       ├── prometheus.yaml
-│       ├── grafana.yaml
-│       ├── kube-state-metrics.yaml
-│       └── node-exporter.yaml
 ├── report/                     # 实验报告
 ├── slides/                     # 答辩 PPT
-└── screenshot/                 # 部署过程截图
+└── readme.md
 ```
 
 ## 分工
