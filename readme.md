@@ -97,7 +97,9 @@ cd src && mvn test
 │   └── h2-server/
 │       └── Dockerfile          # H2 数据库镜像（TCP Server 模式）
 ├── docs/
-│   └── git-workflow.md         # Git 协作工作流规范
+│   ├── git-workflow.md         # Git 协作工作流规范
+│   ├── test-cases.md           # 验证用例表（27 条，含反向验证）
+│   └── troubleshooting.md      # 排错记录（4 条）+ 设计取舍说明
 ├── k8s/
 │   ├── app/                    # 应用编排
 │   │   ├── 00-namespace.yaml
