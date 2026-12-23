@@ -11,9 +11,35 @@ spec:
   minReplicas: 2
   maxReplicas: 5
   metrics:
+    # CPU 主指标：70% 触发扩容
     - type: Resource
       resource:
         name: cpu
         target:
           type: Utilization
           averageUtilization: 70
+    # 内存辅助指标：阈值高于 CPU（JVM 堆内波动常态，80% 避免误触发抖动）
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+  behavior:
+    # 快扩：适配 90s 压测窗口，无稳定窗，30s 内最多翻倍
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      selectPolicy: Max
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 30
+    # 慢缩防抖：300s 稳定窗（与 hpa-test.sh 回缩等待 360s 对齐），
+    # 每分钟最多缩 1 个副本，防止负载波动时反复扩缩
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      selectPolicy: Max
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60
