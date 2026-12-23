@@ -118,6 +118,7 @@ spec:
   ports:
     - port: 3000
       targetPort: 3000
+      protocol: TCP
+      name: http
+      nodePort: 30300
   type: NodePort
-  nodePorts:
-    - port: 30300
