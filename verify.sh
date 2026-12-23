@@ -84,7 +84,7 @@ kill $PF_PID2 2>/dev/null
 
 echo ""
 echo "--- Grafana 可达 ---"
-check "Grafana HTTP 响应" "minikube nodeport-test 2>/dev/null || curl -sf http://$(minikube ip):30300/api/health 2>/dev/null | grep -q OK"
+check "Grafana HTTP 响应" "curl -sf http://$(minikube ip):30300/api/health 2>/dev/null | grep -qi ok"
 
 echo ""
 echo "--- 新增能力检查 ---"
