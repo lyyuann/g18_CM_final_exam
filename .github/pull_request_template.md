@@ -20,5 +20,5 @@
 - [ ] `mvn test` 通过（涉及 Java 代码改动时必填）
 - [ ] 无硬编码凭据（`grep -ri "password\|secret" --include="*.yaml" k8s/` 无明文值）
 - [ ] readme 与 docs/ 已同步更新
-- [ ] commit 信息符合规范（feat/fix/docs/test/chore 前缀，见 docs/git-workflow.md）
+- [ ] commit 信息符合规范（`[模块] 改动说明` 格式，见 docs/git-workflow.md）
 - [ ] 本分支提交次数 ≥3 且提交信息可读
