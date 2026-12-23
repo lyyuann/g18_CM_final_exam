@@ -1,0 +1,7 @@
+# 忽略不需要进入构建上下文的大文件
+target/
+.git/
+*.md
+screenshot/
+report/
+slides/
