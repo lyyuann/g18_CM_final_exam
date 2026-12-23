@@ -11,20 +11,16 @@ spec:
   minReplicas: 2
   maxReplicas: 5
   metrics:
-    # CPU 主指标：70% 触发扩容
+    # CPU 指标：70% 触发扩容
+    # 注：曾配置 memory 辅助指标（80%），VM 实测发现 JVM 常驻堆内存
+    # 不随副本数均摊，HPA 按均摊假设计算缩容建议（ceil(3×73/80)=3），
+    # 内存指标反而永久阻止缩容（详见 docs/troubleshooting.md 排错记录5）
     - type: Resource
       resource:
         name: cpu
         target:
           type: Utilization
           averageUtilization: 70
-    # 内存辅助指标：阈值高于 CPU（JVM 堆内波动常态，80% 避免误触发抖动）
-    - type: Resource
-      resource:
-        name: memory
-        target:
-          type: Utilization
-          averageUtilization: 80
   behavior:
     # 快扩：适配 90s 压测窗口，无稳定窗，30s 内最多翻倍
     scaleUp:

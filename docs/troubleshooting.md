@@ -106,6 +106,25 @@ kubectl get pods -n kube-system | grep metrics
 
 ---
 
+## 排错记录 5：HPA 内存辅助指标在 JVM 场景永久阻止缩容（VM 实测发现）
+
+**现象**：hpa-test.sh 压测扩容成功（2→3 副本，CPU 84%>70% 触发），但停止压测后等待 360 秒 + 90 秒，副本数始终为 3 不回缩。`kubectl get hpa` 显示 `TARGETS: 2%/70%, 73%/80%`——CPU 已回落到 2%，内存 73%。
+
+**定位过程**：
+```bash
+kubectl get hpa task-service-hpa -n task-service
+# TARGETS: 2%/70%, 73%/80%  REPLICAS: 3
+# CPU 远低于阈值，但副本不缩——怀疑内存指标阻止
+```
+
+**根因**：HPA 缩容建议公式为 `desiredReplicas = ceil(currentReplicas × currentUtil / targetUtil)`。按内存指标计算：`ceil(3 × 73% / 80%) = ceil(2.74) = 3`——HPA 判定缩到 2 副本会使内存升至约 109%（超 80% 阈值），故保持 3。**深层原因**：该公式假设总负载不变、均摊到更少副本后每副本利用率等比上升；但 JVM 堆内存是常驻内存，不随副本数均摊——每个 Pod 的堆占用独立且基本恒定，HPA 的均摊假设对 JVM 常驻内存失效，导致内存指标在扩容后永久阻止缩容。
+
+**修复方案**：HPA 改回 CPU 单指标（删除 memory 辅助指标），保留 scaleDown 300s 稳定窗防抖。JVM 场景的内存保护已由 Pod resources.limits（512Mi）+ OOMKill 兜底，无需 HPA 内存指标参与。
+
+**验证结果**：删除内存指标后，CPU 2% << 70%，HPA 在 300s 缩容稳定窗后自动回缩至 2 副本，扩缩闭环完整。
+
+---
+
 ## 附：设计取舍说明（答辩问答准备）
 
 | 决策 | 原因 |
