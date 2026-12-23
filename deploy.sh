@@ -94,8 +94,18 @@ if [ "$DB_MODE" = "mysql" ]; then
 else
     echo "[5/8] 部署存储层（PVC + h2-server）..."
     kubectl apply -f k8s/app/05-h2-db.yaml
-    if ! kubectl wait pvc task-db-data --for=bound --timeout=60s -n task-service 2>/dev/null; then
-        echo "  ERROR: PVC 60 秒内未绑定，排查步骤："
+    # 轮询等待 PVC 绑定（kubectl wait --for=bound 对 PVC 无效：Bound 是
+    # status.phase 而非 condition，该语法永远超时；改用 jsonpath 轮询）
+    PVC_OK=false
+    for i in $(seq 1 24); do
+        if [ "$(kubectl get pvc task-db-data -n task-service -o jsonpath='{.status.phase}' 2>/dev/null)" = "Bound" ]; then
+            PVC_OK=true
+            break
+        fi
+        sleep 5
+    done
+    if [ "$PVC_OK" = false ]; then
+        echo "  ERROR: PVC 120 秒内未绑定，排查步骤："
         echo "    kubectl get storageclass                                # 确认默认 standard 存在"
         echo "    kubectl describe pvc task-db-data -n task-service       # 查看 events 报错"
         echo "    minikube addons list                                    # 检查存储插件状态"
