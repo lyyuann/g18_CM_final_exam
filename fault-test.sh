@@ -9,6 +9,10 @@ echo "=========================================="
 echo " 故障注入与恢复测试"
 echo "=========================================="
 
+# 固定 HPA 副本数：测试期间 Pod 重启的启动期 CPU 峰值会误触发扩容，
+# 干扰滚动更新观察（副本数波动导致 rollout 超时）
+kubectl patch hpa task-service-hpa -n task-service -p '{"spec":{"minReplicas":2,"maxReplicas":2}}' &>/dev/null
+
 echo ""
 echo "=== 场景1: 杀死一个 Pod，观察自动重建 ==="
 echo "当前 Pod 列表："
@@ -97,7 +101,7 @@ docker build -t task-service:1.1.0 .
 cd ..
 kubectl set image deployment/task-service task-service=task-service:1.1.0 -n task-service
 echo "监控滚动更新过程："
-kubectl rollout status deployment/task-service -n task-service --timeout=120s
+kubectl rollout status deployment/task-service -n task-service --timeout=300s
 
 V_AFTER=$(get_version)
 echo "更新后版本: $V_AFTER"
@@ -108,7 +112,7 @@ echo ""
 echo "=== 场景4: 回滚演示 ==="
 echo "执行 kubectl rollout undo..."
 kubectl rollout undo deployment/task-service -n task-service
-kubectl rollout status deployment/task-service -n task-service --timeout=120s
+kubectl rollout status deployment/task-service -n task-service --timeout=300s
 V_ROLLBACK=$(get_version)
 echo "回滚后版本: $V_ROLLBACK"
 echo ">>> 场景4 结论: 一键回滚至历史 ReplicaSet，版本恢复（更新→验证→回滚→验证闭环）"
@@ -116,6 +120,9 @@ echo ">>> 场景4 结论: 一键回滚至历史 ReplicaSet，版本恢复（更�
 # 还原 pom 版本并解除 trap
 restore_pom
 trap - EXIT
+
+# 恢复 HPA 扩缩容能力（2~5 副本）
+kubectl patch hpa task-service-hpa -n task-service -p '{"spec":{"minReplicas":2,"maxReplicas":5}}' &>/dev/null
 
 echo ""
 echo "=========================================="
