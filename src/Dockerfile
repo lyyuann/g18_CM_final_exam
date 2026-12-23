@@ -1,6 +1,8 @@
 # ============ Stage 1: Build ============
 FROM maven:3.9-eclipse-temurin-17-alpine AS builder
 WORKDIR /app
+# 配置阿里云 Maven 镜像（国内网络环境加速依赖下载）
+RUN mkdir -p /root/.m2 && printf '<settings>\n  <mirrors>\n    <mirror>\n      <id>aliyun</id>\n      <mirrorOf>central</mirrorOf>\n      <url>https://maven.aliyun.com/repository/public</url>\n    </mirror>\n  </mirrors>\n</settings>\n' > /root/.m2/settings.xml
 # 先复制 pom.xml 单独下载依赖，利用 Docker layer cache
 COPY pom.xml .
 RUN mvn dependency:go-offline -B
