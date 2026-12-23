@@ -6,8 +6,9 @@ metadata:
 data:
   SPRING_PROFILES_ACTIVE: "prod"
   LOG_LEVEL: "INFO"
-  # 使用 H2 内存数据库（适合演示），如需 MySQL 见 mysql/ 目录
+  # H2 TCP 模式：经独立 h2-server 组件访问，数据落在 PVC（真实持久化）
+  # DB_CLOSE_DELAY=-1：连接全断时库不卸载，保障滚动更新窗口数据不丢
   DB_DRIVER: "org.h2.Driver"
-  DB_URL: "jdbc:h2:mem:tasks;DB_CLOSE_DELAY=-1"
-  DB_USERNAME: "sa"
-  DB_PASSWORD: ""
+  DB_URL: "jdbc:h2:tcp://h2-server:9092/tasks;DB_CLOSE_DELAY=-1"
+  # 凭据由 Secret（task-service-secrets）注入，见 scripts/create-secret.sh
+
