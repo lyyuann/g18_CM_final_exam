@@ -34,31 +34,48 @@ sudo bash setup.sh
 
 自动完成：Docker → kubectl → minikube → metrics-server 插件。
 
-### 2. 部署应用 + 监控
+### 2. 生成凭据（首次部署）
+
+```bash
+bash scripts/create-secret.sh
+```
+
+交互式设置数据库凭据与 Grafana 管理员密码（敏感值不入 Git 仓库）。
+也可设置环境变量 `DB_USERNAME` / `DB_PASSWORD` / `GRAFANA_ADMIN_PASSWORD` 后由 deploy.sh 自动生成。
+
+### 3. 部署应用 + 监控
 
 ```bash
 bash deploy.sh
 ```
 
-自动完成：构建镜像 → 部署应用 → 部署监控栈 → 部署 HPA。
+自动完成：构建镜像（应用 + h2-server 数据库）→ 部署存储层（PVC）→ 部署应用 → 部署监控栈 → 部署 HPA。
 
-### 3. 加载 Grafana 仪表盘
+### 4. 加载 Grafana 仪表盘
 
 ```bash
 bash load-dashboard.sh
 ```
 
-### 4. 验证
+### 5. 验证
 
 ```bash
 bash verify.sh
 ```
 
-### 5. 故障注入测试
+### 6. 故障注入测试
 
 ```bash
 bash fault-test.sh
 ```
+
+### 单元测试
+
+```bash
+cd src && mvn test
+```
+
+覆盖 TaskController 全部 CRUD 接口（12 用例）与 Task 实体默认值逻辑（3 用例），共 15 个用例，使用 H2 内存库，不依赖外部环境。测试由本地 `mvn test` 与 GitHub Actions CI（`.github/workflows/ci.yml`）执行；镜像构建时保留 `-DskipTests` 以加速（测试已前移至构建前执行）。
 
 ## 访问入口
 
@@ -66,7 +83,7 @@ bash fault-test.sh
 |------|------|------|
 | Task API | `minikube service task-service -n task-service --url` | - |
 | Prometheus | `kubectl port-forward svc/prometheus 9090:9090 -n task-service` → localhost:9090 | - |
-| Grafana | `http://$(minikube ip):30300` | admin / admin123 |
+| Grafana | `http://$(minikube ip):30300` | admin / 密码由 create-secret.sh 设置（仅本地演示环境） |
 
 ## 项目结构
 
