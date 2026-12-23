@@ -1,11 +1,12 @@
 #!/bin/bash
 # ============================================================
 # 一键部署脚本
-# 前提：已执行 setup.sh 完成环境搭建
-# 用法：bash deploy.sh
-# 部署顺序：镜像构建 → Namespace → ConfigMap → 存储层(PVC+h2-server)
-#           → 应用 → 监控栈 → HPA
-# 关键约束：h2-server 必须先于应用就绪，否则应用 DataSource
+# 前提：已执行 setup.sh 完成环境搭建，且已运行 scripts/create-secret.sh
+# 用法：bash deploy.sh [--db h2|mysql]
+#   --db h2     默认模式：h2-server（TCP Server + PVC 持久化）
+#   --db mysql  选做模式：MySQL 8 低配单副本（内存水位 >85% 时拒绝）
+# 部署顺序：镜像构建 → Namespace → ConfigMap → 存储层 → 应用 → 监控栈 → HPA
+# 关键约束：数据库必须先于应用就绪，否则应用 DataSource
 #           初始化失败导致 CrashLoopBackOff
 # ============================================================
 set -e
@@ -13,8 +14,17 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
 
+# 参数解析
+DB_MODE="h2"
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --db) DB_MODE=$2; shift 2;;
+        *) echo "未知参数: $1（用法: bash deploy.sh [--db h2|mysql]）"; exit 1;;
+    esac
+done
+
 echo "=========================================="
-echo " SpringBoot 应用 K8s 部署"
+echo " SpringBoot 应用 K8s 部署（数据库模式: $DB_MODE）"
 echo "=========================================="
 
 # 1. 构建应用镜像
@@ -56,17 +66,42 @@ if ! kubectl get secret task-service-secrets -n task-service &>/dev/null; then
 fi
 
 # 5. 部署存储层（必须先于应用就绪）
-echo "[5/8] 部署存储层（PVC + h2-server）..."
-kubectl apply -f k8s/app/05-h2-db.yaml
-if ! kubectl wait pvc task-db-data --for=bound --timeout=60s -n task-service 2>/dev/null; then
-    echo "  ERROR: PVC 60 秒内未绑定，排查步骤："
-    echo "    kubectl get storageclass                                # 确认默认 standard 存在"
-    echo "    kubectl describe pvc task-db-data -n task-service       # 查看 events 报错"
-    echo "    minikube addons list                                    # 检查存储插件状态"
-    exit 1
+if [ "$DB_MODE" = "mysql" ]; then
+    echo "[5/8] 部署 MySQL（--db mysql 选做模式）..."
+    # 内存预检：MySQL 模式总内存逼近 4G 上限，水位过高时拒绝并提示回退
+    MEM_USAGE=$(kubectl top nodes 2>/dev/null | awk 'NR==2 {gsub(/%/,""); print $5}')
+    if [ -n "$MEM_USAGE" ] && [ "$MEM_USAGE" -gt 85 ] 2>/dev/null; then
+        echo "  ERROR: 节点内存水位 ${MEM_USAGE}% > 85%，MySQL 模式可能压垮 2核4G 环境"
+        echo "  请回退默认模式: bash deploy.sh --db h2"
+        exit 1
+    fi
+    kubectl apply -f k8s/app/06-mysql.yaml
+    if ! kubectl wait --for=condition=ready pod -l app=mysql -n task-service --timeout=180s; then
+        echo "  ERROR: MySQL 180 秒内未就绪（首次初始化较慢），排查："
+        echo "    kubectl logs deployment/mysql -n task-service"
+        exit 1
+    fi
+    # 覆盖 ConfigMap 为 MySQL 连接（--dry-run 管道幂等）
+    kubectl create configmap task-service-config -n task-service \
+        --from-literal=SPRING_PROFILES_ACTIVE=prod \
+        --from-literal=LOG_LEVEL=INFO \
+        --from-literal=DB_DRIVER=com.mysql.cj.jdbc.Driver \
+        --from-literal="DB_URL=jdbc:mysql://mysql:3306/tasks?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC" \
+        --dry-run=client -o yaml | kubectl apply -f -
+    echo "OK - MySQL 就绪（h2-server 保留运行，回退 --db h2 零成本）"
+else
+    echo "[5/8] 部署存储层（PVC + h2-server）..."
+    kubectl apply -f k8s/app/05-h2-db.yaml
+    if ! kubectl wait pvc task-db-data --for=bound --timeout=60s -n task-service 2>/dev/null; then
+        echo "  ERROR: PVC 60 秒内未绑定，排查步骤："
+        echo "    kubectl get storageclass                                # 确认默认 standard 存在"
+        echo "    kubectl describe pvc task-db-data -n task-service       # 查看 events 报错"
+        echo "    minikube addons list                                    # 检查存储插件状态"
+        exit 1
+    fi
+    kubectl wait --for=condition=ready pod -l app=h2-server -n task-service --timeout=120s
+    echo "OK - h2-server 数据库就绪"
 fi
-kubectl wait --for=condition=ready pod -l app=h2-server -n task-service --timeout=120s
-echo "OK - h2-server 数据库就绪"
 
 # 6. 部署应用
 echo "[6/8] 部署 task-service（2 副本）..."
