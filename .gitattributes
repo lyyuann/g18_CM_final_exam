@@ -1,0 +1,7 @@
+# 统一换行符为 LF（脚本需在 Ubuntu VM 执行，CRLF 会导致 bash 报错）
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.docx binary
+*.pptx binary
+*.pdf binary
