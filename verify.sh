@@ -87,6 +87,22 @@ echo "--- Grafana 可达 ---"
 check "Grafana HTTP 响应" "minikube nodeport-test 2>/dev/null || curl -sf http://$(minikube ip):30300/api/health 2>/dev/null | grep -q OK"
 
 echo ""
+echo "--- 新增能力检查 ---"
+check "PVC task-db-data 已绑定(Bound)" "kubectl get pvc task-db-data -n task-service -o jsonpath='{.status.phase}' | grep -q Bound"
+check "h2-server 数据库运行中" "kubectl get pod -l app=h2-server -n task-service -o jsonpath='{.items[0].status.phase}' | grep -q Running"
+check "securityContext: runAsNonRoot 生效" "kubectl get deploy task-service -n task-service -o jsonpath='{.spec.template.spec.securityContext.runAsNonRoot}' | grep -q true"
+check "Secret 被 Deployment 引用(secretRef)" "kubectl get deploy task-service -n task-service -o jsonpath='{.spec.template.spec.containers[0].envFrom[*].secretRef.name}' | grep -q task-service-secrets"
+check "HPA 指标就绪(TARGETS 非 unknown)" "! kubectl get hpa task-service-hpa -n task-service --no-headers 2>/dev/null | grep -q unknown"
+
+echo ""
+echo "--- 版本观测点 ---"
+kubectl port-forward svc/task-service 18083:80 -n task-service &>/dev/null &
+PF_VER=$!
+sleep 3
+check "版本端点可辨识(/actuator/info)" "curl -sf http://localhost:18083/actuator/info | grep -q version"
+kill $PF_VER 2>/dev/null
+
+echo ""
 echo "=========================================="
 echo " 结果: ${PASS} PASS / ${FAIL} FAIL"
 echo "=========================================="
