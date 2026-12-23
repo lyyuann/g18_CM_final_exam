@@ -53,23 +53,34 @@ check "CRUD - 查询列表" "curl -sf http://localhost:18080/api/tasks | grep -q
 kill $PF_PID 2>/dev/null
 
 echo ""
-echo "--- 持久化验证 ---"
+echo "--- 持久化验证（PVC + h2-server）---"
+MARK="persist-$(date +%s)"
 kubectl port-forward svc/task-service 18081:80 -n task-service &>/dev/null &
 PF_PID=$!
 sleep 3
 
-# 创建一条数据，删除一个 Pod，验证服务仍然可用
-CREATE_RESP=$(curl -sf -X POST http://localhost:18081/api/tasks -H 'Content-Type: application/json' -d '{"title":"persist-test"}')
-kubectl delete pod -l app=task-service -n task-service --grace-period=0 2>/dev/null
-sleep 15
-kubectl wait --for=condition=ready pod -l app=task-service -n task-service --timeout=60s 2>/dev/null
+# 创建带唯一标记的任务（数据写入 h2-server → PVC）
+curl -sf -X POST http://localhost:18081/api/tasks -H 'Content-Type: application/json' -d "{\"title\":\"$MARK\"}" > /dev/null
+kill $PF_PID 2>/dev/null
 
+# 删除全部应用 Pod（默认优雅停机），等待 Deployment 重建
+kubectl delete pod -l app=task-service -n task-service 2>/dev/null
+kubectl wait --for=condition=ready pod -l app=task-service -n task-service --timeout=90s 2>/dev/null
+
+# 重建后验证标记数据仍存在（真实持久化验证，非仅健康检查）
 kubectl port-forward svc/task-service 18082:80 -n task-service &>/dev/null &
 PF_PID2=$!
 sleep 3
+BEFORE_FAIL=$FAIL
+check "Pod 重建后数据仍存在（PVC 持久化）" "curl -sf http://localhost:18082/api/tasks | grep -q $MARK"
 check "Pod 重建后服务可用" "curl -sf http://localhost:18082/actuator/health | grep -q UP"
+if [ $FAIL -gt $BEFORE_FAIL ]; then
+    echo "  >>> 数据未持久化！排查步骤："
+    echo "      kubectl get pvc -n task-service                                    # PVC 是否 Bound"
+    echo "      kubectl logs deployment/h2-server -n task-service                  # 数据库日志"
+    echo "      kubectl get configmap task-service-config -n task-service -o yaml  # DB_URL 是否为 tcp 模式"
+fi
 kill $PF_PID2 2>/dev/null
-kill $PF_PID 2>/dev/null
 
 echo ""
 echo "--- Grafana 可达 ---"
