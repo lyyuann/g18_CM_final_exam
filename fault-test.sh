@@ -92,6 +92,7 @@ sed -i '/<artifactId>task-service<\/artifactId>/{n; s|<version>1.0.0</version>|<
 # 构建真实携带新版本号的镜像（build-info 自动生成，与镜像 tag 同源）
 cd src
 eval $(minikube docker-env 2>/dev/null || true)
+export DOCKER_BUILDKIT=0
 docker build -t task-service:1.1.0 .
 cd ..
 kubectl set image deployment/task-service task-service=task-service:1.1.0 -n task-service

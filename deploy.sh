@@ -34,6 +34,8 @@ cd src
 if command -v minikube &>/dev/null; then
     eval $(minikube docker-env)
     echo "  -> 使用 minikube 内置 Docker"
+    # 禁用 buildx container builder（避免拉取 moby/buildkit 镜像失败），走经典构建
+    export DOCKER_BUILDKIT=0
 fi
 docker build -t task-service:1.0.0 .
 cd "$SCRIPT_DIR"
