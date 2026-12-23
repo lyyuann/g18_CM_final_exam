@@ -34,6 +34,10 @@ spec:
           envFrom:
             - configMapRef:
                 name: task-service-config
+            # 敏感凭据经 Secret 注入（置于 configMapRef 之后，敏感优先约定）
+            # Secret 由 scripts/create-secret.sh 生成，不入 Git
+            - secretRef:
+                name: task-service-secrets
           resources:
             requests:
               memory: "256Mi"
