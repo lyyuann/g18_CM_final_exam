@@ -125,7 +125,7 @@ kubectl get hpa task-service-hpa -n task-service
 
 ---
 
-## 附：设计取舍说明（答辩问答准备）
+## 附：设计取舍说明
 
 | 决策 | 原因 |
 |------|------|

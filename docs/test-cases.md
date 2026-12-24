@@ -36,5 +36,5 @@
 ## 补充说明
 
 - TC-19/TC-27 为反向验证用例：人为制造故障证明检查项有效（非摆设），执行后须恢复部署；
-- TC-26 已在本地验证通过（IDEA 捆绑 Maven + JBR Java 21 运行，Spring Boot 3.2 官方支持 Java 21）；
-- 全部用例在全新 VM 按 `setup.sh → create-secret.sh → deploy.sh → verify.sh → fault-test.sh → hpa-test.sh` 顺序执行（对应 TC-43 全局回归）。
+- TC-26 已在本地验证通过；
+- 全部用例在全新 VM 按 `setup.sh → create-secret.sh → deploy.sh → verify.sh → fault-test.sh → hpa-test.sh` 顺序执行。

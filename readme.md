@@ -92,7 +92,7 @@ cd src && mvn test
 │   ├── pull_request_template.md
 │   └── ISSUE_TEMPLATE/         # feature / bug 模板
 ├── assets/
-│   └── screenshot/             # 部署过程截图（命名规范见目录内 README）
+│   └── screenshot/             # 部署过程截图
 ├── docker/
 │   └── h2-server/
 │       └── Dockerfile          # H2 数据库镜像（TCP Server 模式）
