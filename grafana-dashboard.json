@@ -346,7 +346,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "up{job=\"kubernetes-pods\", namespace=\"task-service\"}",
+          "expr": "up{job=\"kubernetes-pods\"}",
           "refId": "A"
         }
       ],
