@@ -24,16 +24,34 @@ spec:
         prometheus.io/port: "8080"
         prometheus.io/path: "/actuator/prometheus"
     spec:
+      # Pod 级安全上下文：非 root 运行（UID 1000 与镜像 USER 对齐）、
+      # seccomp RuntimeDefault；readOnlyRootFilesystem 未启用（JVM/Tomcat 需写临时目录）
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: task-service
           image: task-service:1.0.0
           imagePullPolicy: IfNotPresent
+          # 容器级最小权限：禁止提权、丢弃全部 Linux capabilities
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: 8080
               name: http
           envFrom:
             - configMapRef:
                 name: task-service-config
+            # 敏感凭据经 Secret 注入（置于 configMapRef 之后，敏感优先约定）
+            # Secret 由 scripts/create-secret.sh 生成，不入 Git
+            - secretRef:
+                name: task-service-secrets
           resources:
             requests:
               memory: "256Mi"

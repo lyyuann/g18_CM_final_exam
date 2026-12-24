@@ -11,9 +11,31 @@ spec:
   minReplicas: 2
   maxReplicas: 5
   metrics:
+    # CPU 指标：70% 触发扩容
+    # 注：曾配置 memory 辅助指标（80%），VM 实测发现 JVM 常驻堆内存
+    # 不随副本数均摊，HPA 按均摊假设计算缩容建议（ceil(3×73/80)=3），
+    # 内存指标反而永久阻止缩容（详见 docs/troubleshooting.md 排错记录5）
     - type: Resource
       resource:
         name: cpu
         target:
           type: Utilization
           averageUtilization: 70
+  behavior:
+    # 快扩：适配 90s 压测窗口，无稳定窗，30s 内最多翻倍
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      selectPolicy: Max
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 30
+    # 慢缩防抖：300s 稳定窗（与 hpa-test.sh 回缩等待 360s 对齐），
+    # 每分钟最多缩 1 个副本，防止负载波动时反复扩缩
+    scaleDown:
+      stabilizationWindowSeconds: 300
+      selectPolicy: Max
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60

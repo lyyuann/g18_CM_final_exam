@@ -34,31 +34,48 @@ sudo bash setup.sh
 
 自动完成：Docker → kubectl → minikube → metrics-server 插件。
 
-### 2. 部署应用 + 监控
+### 2. 生成凭据（首次部署）
+
+```bash
+bash scripts/create-secret.sh
+```
+
+交互式设置数据库凭据与 Grafana 管理员密码（敏感值不入 Git 仓库）。
+也可设置环境变量 `DB_USERNAME` / `DB_PASSWORD` / `GRAFANA_ADMIN_PASSWORD` 后由 deploy.sh 自动生成。
+
+### 3. 部署应用 + 监控
 
 ```bash
 bash deploy.sh
 ```
 
-自动完成：构建镜像 → 部署应用 → 部署监控栈 → 部署 HPA。
+自动完成：构建镜像（应用 + h2-server 数据库）→ 部署存储层（PVC）→ 部署应用 → 部署监控栈 → 部署 HPA。
 
-### 3. 加载 Grafana 仪表盘
+### 4. 加载 Grafana 仪表盘
 
 ```bash
 bash load-dashboard.sh
 ```
 
-### 4. 验证
+### 5. 验证
 
 ```bash
 bash verify.sh
 ```
 
-### 5. 故障注入测试
+### 6. 故障注入测试
 
 ```bash
 bash fault-test.sh
 ```
+
+### 单元测试
+
+```bash
+cd src && mvn test
+```
+
+覆盖 TaskController 全部 CRUD 接口（12 用例）与 Task 实体默认值逻辑（3 用例），共 15 个用例，使用 H2 内存库，不依赖外部环境。测试由本地 `mvn test` 与 GitHub Actions CI（`.github/workflows/ci.yml`）执行；镜像构建时保留 `-DskipTests` 以加速（测试已前移至构建前执行）。
 
 ## 访问入口
 
@@ -66,36 +83,52 @@ bash fault-test.sh
 |------|------|------|
 | Task API | `minikube service task-service -n task-service --url` | - |
 | Prometheus | `kubectl port-forward svc/prometheus 9090:9090 -n task-service` → localhost:9090 | - |
-| Grafana | `http://$(minikube ip):30300` | admin / admin123 |
+| Grafana | `http://$(minikube ip):30300` | admin / 密码由 create-secret.sh 设置（仅本地演示环境） |
 
 ## 项目结构
 
 ```
+├── .github/                    # GitHub 协作模板
+│   ├── pull_request_template.md
+│   └── ISSUE_TEMPLATE/         # feature / bug 模板
+├── assets/
+│   └── screenshot/             # 部署过程截图
+├── docker/
+│   └── h2-server/
+│       └── Dockerfile          # H2 数据库镜像（TCP Server 模式）
+├── docs/
+│   ├── git-workflow.md         # Git 协作工作流规范
+│   ├── test-cases.md           # 验证用例表（27 条，含反向验证）
+│   └── troubleshooting.md      # 排错记录（4 条）+ 设计取舍说明
+├── k8s/
+│   ├── app/                    # 应用编排
+│   │   ├── 00-namespace.yaml
+│   │   ├── 01-configmap.yaml
+│   │   ├── 02-secret.example.yaml   # Secret 键契约模板（真实值由脚本生成）
+│   │   ├── 03-deployment.yaml
+│   │   ├── 04-hpa.yaml
+│   │   └── 05-h2-db.yaml       # PVC + h2-server 数据库
+│   └── monitoring/             # 监控栈
+│       ├── prometheus.yaml
+│       ├── grafana.yaml
+│       ├── kube-state-metrics.yaml
+│       └── node-exporter.yaml
+├── scripts/
+│   └── create-secret.sh        # 凭据生成（敏感值不入 Git）
+├── src/                        # SpringBoot 应用
+│   ├── Dockerfile              # 多阶段构建（非 root，UID 1000）
+│   ├── pom.xml
+│   ├── src/main/...            # 应用代码
+│   └── src/test/...            # 单元测试（15 用例）
 ├── setup.sh                    # 环境一键搭建
 ├── deploy.sh                   # 部署一键执行
 ├── verify.sh                   # 验证脚本
 ├── fault-test.sh               # 故障注入测试
 ├── load-dashboard.sh           # Grafana 面板加载
 ├── grafana-dashboard.json      # 自定义监控面板
-├── src/                        # SpringBoot 应用
-│   ├── Dockerfile              # 多阶段构建
-│   ├── pom.xml
-│   └── src/main/...
-├── k8s/
-│   ├── app/                    # 应用编排
-│   │   ├── 00-namespace.yaml
-│   │   ├── 01-configmap.yaml
-│   │   ├── 02-secret.yaml
-│   │   ├── 03-deployment.yaml
-│   │   └── 04-hpa.yaml
-│   └── monitoring/             # 监控栈
-│       ├── prometheus.yaml
-│       ├── grafana.yaml
-│       ├── kube-state-metrics.yaml
-│       └── node-exporter.yaml
 ├── report/                     # 实验报告
 ├── slides/                     # 答辩 PPT
-└── screenshot/                 # 部署过程截图
+└── readme.md
 ```
 
 ## 分工

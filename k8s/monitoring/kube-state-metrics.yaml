@@ -19,7 +19,8 @@ spec:
       serviceAccountName: kube-state-metrics
       containers:
         - name: kube-state-metrics
-          image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.10.0
+          # registry.k8s.io 国内直连超时，改用 DaoCloud 镜像源
+          image: k8s.m.daocloud.io/kube-state-metrics/kube-state-metrics:v2.10.0
           ports:
             - containerPort: 8080
               name: http-metrics

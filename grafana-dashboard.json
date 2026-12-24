@@ -128,8 +128,8 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "histogram_quantile(0.50, sum(rate(http_server_requests_seconds_bucket{application=\"task-service\"}[5m])) by (le))",
-          "legendFormat": "P50",
+          "expr": "rate(http_server_requests_seconds_sum{application=\"task-service\"}[5m]) / rate(http_server_requests_seconds_count{application=\"task-service\"}[5m])",
+          "legendFormat": "avg",
           "refId": "A"
         },
         {
@@ -137,8 +137,8 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{application=\"task-service\"}[5m])) by (le))",
-          "legendFormat": "P95",
+          "expr": "rate(http_server_requests_seconds_sum{application=\"task-service\"}[5m]) / rate(http_server_requests_seconds_count{application=\"task-service\"}[5m])",
+          "legendFormat": "avg",
           "refId": "B"
         },
         {
@@ -146,8 +146,8 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "histogram_quantile(0.99, sum(rate(http_server_requests_seconds_bucket{application=\"task-service\"}[5m])) by (le))",
-          "legendFormat": "P99",
+          "expr": "rate(http_server_requests_seconds_sum{application=\"task-service\"}[5m]) / rate(http_server_requests_seconds_count{application=\"task-service\"}[5m])",
+          "legendFormat": "avg",
           "refId": "C"
         }
       ],
@@ -346,7 +346,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "up{job=\"task-service\"}",
+          "expr": "up{job=\"kubernetes-pods\"}",
           "refId": "A"
         }
       ],

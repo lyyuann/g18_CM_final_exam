@@ -1,0 +1,92 @@
+# ============================================================
+# 存储层编排：PVC + h2-server 数据库 + Service
+# 部署顺序要求：本清单必须先于 03-deployment.yaml 就绪
+# （否则 task-service DataSource 初始化失败 → CrashLoopBackOff）
+# ============================================================
+---
+# 数据持久化卷：Pod 销毁重建后数据不丢失
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: task-db-data
+  namespace: task-service
+spec:
+  accessModes:
+    - ReadWriteOnce        # 单节点读写（h2-server 单副本独占）
+  resources:
+    requests:
+      storage: 1Gi         # 演示规模足够（不指定 storageClassName，继承 minikube 默认 standard）
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: h2-server
+  namespace: task-service
+  labels:
+    app: h2-server
+spec:
+  replicas: 1              # H2 TCP Server 单实例（文件锁语义要求，多副本会锁冲突）
+  selector:
+    matchLabels:
+      app: h2-server
+  template:
+    metadata:
+      labels:
+        app: h2-server
+    spec:
+      # 最小权限 + PVC 写权限：fsGroup 使卷归属 1000 组，runAsUser 1000 可写 /data
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: h2-server
+          image: h2-server:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 9092
+              name: tcp
+          # tcpSocket 探活：数据库无 HTTP 端点，用端口探测
+          readinessProbe:
+            tcpSocket:
+              port: 9092
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 9092
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "250m"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: task-db-data
+---
+# 集群内 JDBC 端点：jdbc:h2:tcp://h2-server:9092/tasks
+apiVersion: v1
+kind: Service
+metadata:
+  name: h2-server
+  namespace: task-service
+  labels:
+    app: h2-server
+spec:
+  selector:
+    app: h2-server
+  ports:
+    - port: 9092
+      targetPort: 9092
+      protocol: TCP
+      name: tcp
+  type: ClusterIP
