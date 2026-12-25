@@ -25,7 +25,9 @@ metadata:
   labels:
     app: h2-server
 spec:
-  replicas: 1              # H2 TCP Server 单实例（文件锁语义要求，多副本会锁冲突）
+  replicas: 1
+  strategy:
+    type: Recreate              # H2 TCP Server 单实例（文件锁语义要求，多副本会锁冲突）
   selector:
     matchLabels:
       app: h2-server

@@ -145,3 +145,12 @@ cd src && mvn test
 ---
 
 *第18组 | 数据科学与大数据技术 | 云计算技术期末综合实践*
+
+## 部署更新和实测
+
+在 Ubuntu 单节点 Minikube Docker 环境使用 Bash、Python 3 和 OpenSSL。先确认 kubectl 当前指向实验集群。使用 deploy.sh 部署，脚本根据本地镜像 ID 打标签，并把配置和凭据版本写入 Pod 模板。直接 apply 原始清单不会执行这些步骤。
+
+- 默认执行 `bash deploy.sh --db h2`。切换执行 `bash deploy.sh --db mysql`。切换前暂停写入，等待发布完成。两个库分别保存数据，不自动迁移。旧库不会自动停止。
+- 新 MySQL 使用 task_app 和 DB_PASSWORD，独立管理 mysql-admin。已有 mysql-data 且没有 mysql-admin 时按原版 root 和 DB_PASSWORD 兼容，请保留原凭据。变更 Secret 不会修改已有数据库密码。单副本数据库使用 Recreate，升级会短暂中断。
+- 部署约一分钟后运行 `bash scripts/check-runtime.sh metrics`。检查两种应用容器指标。若无数据，在 Prometheus Targets 检查 kubernetes-cadvisor、kubelet 证书及 nodes/metrics 读取权限。Prometheus 用 emptyDir，升级时旧监控历史会清空。
+- 仅在实验环境运行 `bash scripts/check-runtime.sh restart-db --confirm`。这会保留一条测试任务并重启当前数据库，期间服务短暂不可用。脚本核对 Pod UID 改变、PVC UID 和 PV 名不变、原任务 ID 和标题可读。需有 services/proxy 访问权限。
