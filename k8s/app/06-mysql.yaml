@@ -2,7 +2,7 @@
 # MySQL 存储选做方案（默认模式为 h2，见 05-h2-db.yaml）
 # 启用方式：bash deploy.sh --db mysql
 # 前置条件：task-service-secrets 已由 create-secret.sh 生成
-#   （MYSQL_ROOT_PASSWORD 取自 Secret 的 DB_PASSWORD 键——Secret 凭据的真实用途）
+#   新库使用独立 mysql-admin，旧库由 deploy.sh 兼容
 # 内存预算：requests 256Mi / limits 512Mi（低配参数适配 2核4G），
 #   HPA 满配场景总内存约 82%，须实测内存峰值后再纳入演示主线
 # ============================================================
@@ -28,6 +28,8 @@ metadata:
     app: mysql
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: mysql
@@ -50,6 +52,13 @@ spec:
             - name: MYSQL_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:
+                  name: mysql-admin
+                  key: password
+            - name: MYSQL_USER
+              value: task_app
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
                   name: task-service-secrets
                   key: DB_PASSWORD
             - name: MYSQL_DATABASE
@@ -59,7 +68,7 @@ spec:
               name: mysql
           readinessProbe:
             exec:
-              command: ["mysqladmin", "ping", "-h", "localhost"]
+              command: ["sh", "-ec", 'MYSQL_PWD="$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u task_app tasks -e "SELECT 1"']
             initialDelaySeconds: 30
             periodSeconds: 10
           livenessProbe:

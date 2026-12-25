@@ -9,7 +9,7 @@
 # 关键约束：数据库必须先于应用就绪，否则应用 DataSource
 #           初始化失败导致 CrashLoopBackOff
 # ============================================================
-set -e
+set -eo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
@@ -53,7 +53,7 @@ kubectl apply -f k8s/app/00-namespace.yaml
 
 # 4. 部署配置
 echo "[4/8] 部署 ConfigMap..."
-kubectl apply -f k8s/app/01-configmap.yaml
+echo "ConfigMap will be applied after database readiness"
 
 # 4.5 凭据检测：Secret 不存在时自动生成（环境变量已设）或提示中止
 if ! kubectl get secret task-service-secrets -n task-service &>/dev/null; then
@@ -72,13 +72,27 @@ fi
 if [ "$DB_MODE" = "mysql" ]; then
     echo "[5/8] 部署 MySQL（--db mysql 选做模式）..."
     # 内存预检：MySQL 模式总内存逼近 4G 上限，水位过高时拒绝并提示回退
-    MEM_USAGE=$(kubectl top nodes 2>/dev/null | awk 'NR==2 {gsub(/%/,""); print $5}')
+    MEM_USAGE=$(kubectl top nodes 2>/dev/null | awk 'NR==2 {gsub(/%/,""); print $5}' || true)
     if [ -n "$MEM_USAGE" ] && [ "$MEM_USAGE" -gt 85 ] 2>/dev/null; then
         echo "  ERROR: 节点内存水位 ${MEM_USAGE}% > 85%，MySQL 模式可能压垮 2核4G 环境"
         echo "  请回退默认模式: bash deploy.sh --db h2"
         exit 1
     fi
-    kubectl apply -f k8s/app/06-mysql.yaml
+    mysql_user=task_app
+    admin=$(kubectl get secret mysql-admin -n task-service --ignore-not-found -o name)
+    volume=$(kubectl get pvc mysql-data -n task-service --ignore-not-found -o name)
+    if [[ -z "$admin" && -n "$volume" ]]; then
+        # Legacy PVC was initialized with DB_PASSWORD as the root password.
+        echo "Legacy MySQL PVC: retaining original root credentials"
+        mysql_user=root
+        sed -e 's/name: mysql-admin/name: task-service-secrets/' -e 's/key: password/key: DB_PASSWORD/' \
+            -e 's/-u task_app/-u root/' k8s/app/06-mysql.yaml | kubectl apply -f -
+    else
+        if [[ -z "$admin" ]]; then
+            openssl rand -hex 24 | tr -d '\n' | kubectl create secret generic mysql-admin -n task-service --from-file=password=/dev/stdin
+        fi
+        kubectl apply -f k8s/app/06-mysql.yaml
+    fi
     if ! kubectl rollout status deployment/mysql -n task-service --timeout=180s; then
         echo "  ERROR: MySQL 180 秒内未就绪（首次初始化较慢），排查："
         echo "    kubectl logs deployment/mysql -n task-service"
@@ -88,13 +102,17 @@ if [ "$DB_MODE" = "mysql" ]; then
     kubectl create configmap task-service-config -n task-service \
         --from-literal=SPRING_PROFILES_ACTIVE=prod \
         --from-literal=LOG_LEVEL=INFO \
+        --from-literal=SPRING_DATASOURCE_USERNAME="$mysql_user" \
         --from-literal=DB_DRIVER=com.mysql.cj.jdbc.Driver \
         --from-literal="DB_URL=jdbc:mysql://mysql:3306/tasks?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC" \
         --dry-run=client -o yaml | kubectl apply -f -
-    echo "OK - MySQL 就绪（h2-server 保留运行，回退 --db h2 零成本）"
+    echo "OK - MySQL 就绪（切换不会迁移数据）"
 else
     echo "[5/8] 部署存储层（PVC + h2-server）..."
-    kubectl apply -f k8s/app/05-h2-db.yaml
+    h2_id=$(docker image inspect --format '{{.Id}}' h2-server:1.0.0)
+    h2_tag="h2-server:build-${h2_id:7:16}"
+    docker tag h2-server:1.0.0 "$h2_tag"
+    sed "s|image: h2-server:1.0.0|image: $h2_tag|" k8s/app/05-h2-db.yaml | kubectl apply -f -
     # 轮询等待 PVC 绑定（kubectl wait --for=bound 对 PVC 无效：Bound 是
     # status.phase 而非 condition，该语法永远超时；改用 jsonpath 轮询）
     PVC_OK=false
@@ -113,12 +131,22 @@ else
         exit 1
     fi
     kubectl rollout status deployment/h2-server -n task-service --timeout=120s
+    kubectl apply -f k8s/app/01-configmap.yaml
     echo "OK - h2-server 数据库就绪"
 fi
 
 # 6. 部署应用
 echo "[6/8] 部署 task-service（2 副本）..."
-kubectl apply -f k8s/app/03-deployment.yaml
+app_id=$(docker image inspect --format '{{.Id}}' task-service:1.0.0)
+app_tag="task-service:build-${app_id:7:16}"
+docker tag task-service:1.0.0 "$app_tag"
+# Include environment source revisions in the Pod template.
+revision=$(kubectl get cm/task-service-config secret/task-service-secrets -n task-service -o jsonpath='{range .items[*]}{.metadata.resourceVersion}{"-"}{end}')
+[[ "$revision" =~ ^[0-9]+-[0-9]+-$ ]] || exit 1
+sed -e "s|image: task-service:1.0.0|image: $app_tag|" \
+    -e "/^      annotations:/a\        deployment-config: \"$DB_MODE-$revision\"" \
+    k8s/app/03-deployment.yaml | kubectl apply -f -
+echo "Deploying $app_tag ($DB_MODE)"
 
 # 7. 部署监控栈
 echo "[7/8] 部署 Prometheus + Grafana + 指标采集..."

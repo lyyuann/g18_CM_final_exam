@@ -10,6 +10,9 @@ metadata:
   name: prometheus
 rules:
   - apiGroups: [""]
+    resources: ["nodes/metrics"]
+    verbs: ["get"]
+  - apiGroups: [""]
     resources: ["nodes", "services", "endpoints", "pods"]
     verbs: ["get", "list", "watch"]
   - apiGroups: [""]
@@ -68,6 +71,20 @@ data:
           - action: labelmap
             regex: __meta_kubernetes_node_label_(.+)
 
+      # Direct kubelet HTTPS, no nodes/proxy privilege.
+      - job_name: kubernetes-cadvisor
+        metrics_path: /metrics/cadvisor
+        scheme: https
+        kubernetes_sd_configs:
+          - role: node
+        tls_config:
+          ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        bearer_token_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+        metric_relabel_configs:
+          - source_labels: [__name__, namespace]
+            regex: 'container_(cpu_usage_seconds_total|memory_working_set_bytes);task-service'
+            action: keep
+
       - job_name: 'kubernetes-pods'
         kubernetes_sd_configs:
           - role: pod
@@ -105,6 +122,8 @@ spec:
       app: prometheus
   template:
     metadata:
+      annotations:
+        config-version: "cadvisor-v1"
       labels:
         app: prometheus
     spec:

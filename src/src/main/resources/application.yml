@@ -25,6 +25,9 @@ management:
   endpoint:
     health:
       show-details: always
+      group:
+        readiness:
+          include: readinessState,db
       probes:
         enabled: true
   metrics:
