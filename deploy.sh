@@ -18,7 +18,7 @@ cd "$SCRIPT_DIR"
 DB_MODE="h2"
 while [[ $# -gt 0 ]]; do
     case $1 in
-        --db) DB_MODE=$2; shift 2;;
+        --db) [[ ${2:-} == h2 || ${2:-} == mysql ]] || { echo 'Usage: bash deploy.sh --db h2|mysql'; exit 2; }; DB_MODE=$2; shift 2;;
         *) echo "未知参数: $1（用法: bash deploy.sh [--db h2|mysql]）"; exit 1;;
     esac
 done
@@ -32,7 +32,8 @@ echo "[1/8] 构建 task-service 镜像（多阶段）..."
 cd src
 # 如果使用 minikube docker-env 则镜像直接在 minikube 内
 if command -v minikube &>/dev/null; then
-    eval $(minikube docker-env)
+    docker_env=$(minikube docker-env)
+    eval "$docker_env"
     echo "  -> 使用 minikube 内置 Docker"
     # 禁用 buildx container builder（避免拉取 moby/buildkit 镜像失败），走经典构建
     export DOCKER_BUILDKIT=0
@@ -78,7 +79,7 @@ if [ "$DB_MODE" = "mysql" ]; then
         exit 1
     fi
     kubectl apply -f k8s/app/06-mysql.yaml
-    if ! kubectl wait --for=condition=ready pod -l app=mysql -n task-service --timeout=180s; then
+    if ! kubectl rollout status deployment/mysql -n task-service --timeout=180s; then
         echo "  ERROR: MySQL 180 秒内未就绪（首次初始化较慢），排查："
         echo "    kubectl logs deployment/mysql -n task-service"
         exit 1
@@ -111,7 +112,7 @@ else
         echo "    minikube addons list                                    # 检查存储插件状态"
         exit 1
     fi
-    kubectl wait --for=condition=ready pod -l app=h2-server -n task-service --timeout=120s
+    kubectl rollout status deployment/h2-server -n task-service --timeout=120s
     echo "OK - h2-server 数据库就绪"
 fi
 
@@ -135,10 +136,9 @@ kubectl apply -f k8s/app/04-hpa.yaml || echo "  WARNING: HPA 可能需要等 met
 # 等待 Pod Ready
 echo ""
 echo "等待 Pod 就绪..."
-kubectl wait --for=condition=ready pod -l app=task-service -n task-service --timeout=120s 2>/dev/null || true
-kubectl wait --for=condition=ready pod -l app=prometheus -n task-service --timeout=120s 2>/dev/null || true
-kubectl wait --for=condition=ready pod -l app=grafana -n task-service --timeout=120s 2>/dev/null || true
-
+for component in task-service prometheus grafana; do
+    kubectl rollout status deployment/"$component" -n task-service --timeout=180s
+done
 echo ""
 echo "=========================================="
 echo " 部署状态"

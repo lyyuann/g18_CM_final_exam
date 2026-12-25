@@ -92,11 +92,6 @@ data:
           - source_labels: [__meta_kubernetes_pod_name]
             action: replace
             target_label: kubernetes_pod_name
-
-      - job_name: 'task-service'
-        static_configs:
-          - targets: ['task-service.task-service.svc.cluster.local:8080']
-        metrics_path: /actuator/prometheus
 ---
 apiVersion: apps/v1
 kind: Deployment
