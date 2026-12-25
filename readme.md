@@ -154,3 +154,11 @@ cd src && mvn test
 - 新 MySQL 使用 task_app 和 DB_PASSWORD，独立管理 mysql-admin。已有 mysql-data 且没有 mysql-admin 时按原版 root 和 DB_PASSWORD 兼容，请保留原凭据。变更 Secret 不会修改已有数据库密码。单副本数据库使用 Recreate，升级会短暂中断。
 - 部署约一分钟后运行 `bash scripts/check-runtime.sh metrics`。检查两种应用容器指标。若无数据，在 Prometheus Targets 检查 kubernetes-cadvisor、kubelet 证书及 nodes/metrics 读取权限。Prometheus 用 emptyDir，升级时旧监控历史会清空。
 - 仅在实验环境运行 `bash scripts/check-runtime.sh restart-db --confirm`。这会保留一条测试任务并重启当前数据库，期间服务短暂不可用。脚本核对 Pod UID 改变、PVC UID 和 PV 名不变、原任务 ID 和标题可读。需有 services/proxy 访问权限。
+
+### Minikube 监控与验证
+
+使用默认单节点 minikube。deploy.sh 在应用 Prometheus 清单前调用 scripts/kubelet-ca.sh，通过 minikube ssh 读取节点公开证书链，检查签名和 DNS 名 minikube，通过后创建 kubelet-ca。请勿提交本机证书和密钥。单独更新监控时先执行 bash scripts/kubelet-ca.sh，再应用 Prometheus 清单。证书轮换后重新加载配置，必要时重启 Prometheus，临时历史会清空。
+
+本实验环境的 cAdvisor 使用空 container 标签表示 Pod 汇总。CPU 百分比以单核为基准。持久化验证通过本机 18088 端口提交 JSON，verify.sh 使用 18089 和 18081–18083。请确保这些端口空闲。
+
+[查看实验截图索引](assets/screenshot/截图索引.md)

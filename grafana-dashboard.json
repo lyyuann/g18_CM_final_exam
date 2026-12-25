@@ -549,7 +549,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sum(rate(container_cpu_usage_seconds_total{namespace=\"task-service\",container!=\"\",container!=\"POD\"}[5m])) by (pod) * 100",
+          "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{job=\"kubernetes-cadvisor\",namespace=\"task-service\",pod=~\"task-service-.+\",container=\"\"}[5m])) * 100",
           "legendFormat": "{{pod}}",
           "refId": "A"
         }
@@ -606,7 +606,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "container_memory_working_set_bytes{namespace=\"task-service\",pod=~\"task-service.*\",container!=\"\"}",
+          "expr": "sum by (pod) (container_memory_working_set_bytes{job=\"kubernetes-cadvisor\",namespace=\"task-service\",pod=~\"task-service-.+\",container=\"\"})",
           "legendFormat": "{{pod}}",
           "refId": "A"
         }

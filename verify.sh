@@ -40,15 +40,15 @@ check "kube-state-metrics Running" "kubectl get pod -l app=kube-state-metrics -n
 echo ""
 echo "--- 应用连通性 ---"
 # port-forward 方式测试
-kubectl port-forward svc/task-service 18080:80 -n task-service &>/dev/null &
+kubectl port-forward svc/task-service 18089:80 -n task-service &>/dev/null &
 PF_PID=$!
-sleep 3
+sleep 5
 
-check "API 根路径可达" "curl -sf http://localhost:18080/ | grep -q task-service"
-check "Prometheus 指标端点" "curl -sf http://localhost:18080/actuator/prometheus | head -1 | grep -q '#'"
-check "Health 端点" "curl -sf http://localhost:18080/actuator/health | grep -q UP"
-check "CRUD - 创建任务" "curl -sf -X POST http://localhost:18080/api/tasks -H 'Content-Type: application/json' -d '{\"title\":\"test-task\",\"priority\":1}' | grep -q test-task"
-check "CRUD - 查询列表" "curl -sf http://localhost:18080/api/tasks | grep -q test-task"
+check "API 根路径可达" "curl -sf http://127.0.0.1:18089/ | grep -q task-service"
+check "Prometheus 指标端点" "curl -sf http://127.0.0.1:18089/actuator/prometheus | head -1 | grep -q '#'"
+check "Health 端点" "curl -sf http://127.0.0.1:18089/actuator/health | grep -q UP"
+check "CRUD - 创建任务" "curl -sf -X POST http://127.0.0.1:18089/api/tasks -H 'Content-Type: application/json' -d '{\"title\":\"test-task\",\"priority\":1}' | grep -q test-task"
+check "CRUD - 查询列表" "curl -sf http://127.0.0.1:18089/api/tasks | grep -q test-task"
 
 kill $PF_PID 2>/dev/null
 
@@ -57,10 +57,10 @@ echo "--- 持久化验证（PVC + h2-server）---"
 MARK="persist-$(date +%s)"
 kubectl port-forward svc/task-service 18081:80 -n task-service &>/dev/null &
 PF_PID=$!
-sleep 3
+sleep 5
 
 # 创建带唯一标记的任务（数据写入 h2-server → PVC）
-curl -sf -X POST http://localhost:18081/api/tasks -H 'Content-Type: application/json' -d "{\"title\":\"$MARK\"}" > /dev/null
+curl -sf -X POST http://127.0.0.1:18081/api/tasks -H 'Content-Type: application/json' -d "{\"title\":\"$MARK\"}" > /dev/null
 kill $PF_PID 2>/dev/null
 
 # 删除全部应用 Pod（默认优雅停机），等待 Deployment 重建
@@ -70,10 +70,10 @@ kubectl wait --for=condition=ready pod -l app=task-service -n task-service --tim
 # 重建后验证标记数据仍存在（真实持久化验证，非仅健康检查）
 kubectl port-forward svc/task-service 18082:80 -n task-service &>/dev/null &
 PF_PID2=$!
-sleep 3
+sleep 5
 BEFORE_FAIL=$FAIL
-check "Data after app Pod replacement" "curl -sf http://localhost:18082/api/tasks | grep -q $MARK"
-check "Pod 重建后服务可用" "curl -sf http://localhost:18082/actuator/health | grep -q UP"
+check "Data after app Pod replacement" "curl -sf http://127.0.0.1:18082/api/tasks | grep -q $MARK"
+check "Pod 重建后服务可用" "curl -sf http://127.0.0.1:18082/actuator/health | grep -q UP"
 if [ $FAIL -gt $BEFORE_FAIL ]; then
     echo "  >>> 数据未持久化！排查步骤："
     echo "      kubectl get pvc -n task-service                                    # PVC 是否 Bound"
@@ -103,8 +103,8 @@ echo ""
 echo "--- 版本观测点 ---"
 kubectl port-forward svc/task-service 18083:80 -n task-service &>/dev/null &
 PF_VER=$!
-sleep 3
-check "版本端点可辨识(/actuator/info)" "curl -sf http://localhost:18083/actuator/info | grep -q version"
+sleep 5
+check "版本端点可辨识(/actuator/info)" "curl -sf http://127.0.0.1:18083/actuator/info | grep -q version"
 kill $PF_VER 2>/dev/null
 
 echo ""
