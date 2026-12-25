@@ -4,7 +4,7 @@ k() { kubectl -n task-service "$@"; }
 get() { k get --raw "/api/v1/namespaces/task-service/services/$1/proxy/$2"; }
 if [[ ${1:-} == metrics ]]; then
     for metric in container_cpu_usage_seconds_total container_memory_working_set_bytes; do
-        query="count($metric{job=\"kubernetes-cadvisor\",namespace=\"task-service\",pod=~\"task-service-.+\",container=\"task-service\"})"
+        query="count($metric{job=\"kubernetes-cadvisor\",namespace=\"task-service\",pod=~\"task-service-.+\",container=\"\"})"
         encoded=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$query")
         get prometheus:9090 "api/v1/query?query=$encoded" | python3 -c '
 import sys,json
@@ -29,9 +29,19 @@ before=$(pod)
 claim=$(volume)
 [[ "$before" =~ ^[a-z0-9-]+$ && "$claim" =~ ^Bound:.+:.+$ ]] || exit 1
 mark="pvc-$(date +%s)-$RANDOM"
-id=$(printf '{"title":"%s","priority":1}' "$mark" |
-    k create --raw /api/v1/namespaces/task-service/services/task-service:80/proxy/api/tasks -f - |
-    python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+kubectl -n task-service port-forward --address 127.0.0.1 svc/task-service 18088:80 &
+pf=$!
+trap 'kill "$pf" 2>/dev/null || true' EXIT
+url=http://127.0.0.1:18088
+for attempt in {1..20}; do
+    sleep 1
+    kill -0 "$pf"
+    if curl -fs --max-time 2 "$url/actuator/health" >/dev/null; then break; fi
+done
+kill -0 "$pf"
+payload=$(printf '{"title":"%s","priority":1}' "$mark")
+response=$(curl -fsS --max-time 15 -H 'Content-Type: application/json' -d "$payload" "$url/api/tasks")
+id=$(python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])' <<<"$response")
 [[ "$id" =~ ^[0-9]+$ ]] || exit 1
 readback() {
     get task-service:80 "api/tasks/$id" | python3 -c 'import sys,json;sys.exit(json.load(sys.stdin)["title"]!=sys.argv[1])' "$mark"

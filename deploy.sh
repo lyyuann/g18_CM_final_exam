@@ -150,6 +150,7 @@ echo "Deploying $app_tag ($DB_MODE)"
 
 # 7. 部署监控栈
 echo "[7/8] 部署 Prometheus + Grafana + 指标采集..."
+bash scripts/kubelet-ca.sh
 kubectl apply -f k8s/monitoring/prometheus.yaml
 kubectl apply -f k8s/monitoring/kube-state-metrics.yaml
 kubectl apply -f k8s/monitoring/node-exporter.yaml
