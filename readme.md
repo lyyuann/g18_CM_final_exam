@@ -1,152 +1,79 @@
-# G18 - SpringBoot 后端容器化与运行监控
+# 基于 Kubernetes 的 Spring Boot 容器化部署与监控
 
-## 项目简介
+第 18 组 · 任务管理服务。两个 Spring Boot 副本共用 H2 Server，Prometheus 分别采集应用与节点指标，Grafana 展示请求、资源占用和副本变化。
 
-基于 Docker 多阶段构建、Kubernetes 编排调度、Prometheus + Grafana 可观测体系的 SpringBoot 微服务容器化部署与监控实战。
+[实验报告](report/期末综合实践作业报告.docx) · [测试用例](docs/test-cases.md) · [故障排查](docs/troubleshooting.md) · [实验截图](assets/screenshot/截图索引.md) · [分工与合并记录](docs/git-workflow.md) · [答辩材料](slides/)
 
-**覆盖能力链路：容器化 → 编排调度 → 观测运维 → 持续交付（滚动更新/回滚）**
+## 实测结果
 
-## 技术栈
+| 检查 | Ubuntu 虚拟机结果 |
+|---|---|
+| [部署检查](assets/screenshot/02-verify全项PASS.png) | 21 项通过，0 项失败 |
+| [集群状态](assets/screenshot/13-K8s部署状态.png) | 7 个 Pod 就绪，两个 PVC 已绑定。HPA 按 CPU 70% 调节 2–5 个副本 |
+| [数据库重建](assets/screenshot/09-H2数据库重建.png) | H2 Pod UID 改变，原卷未换，任务 2881 可读 |
+| [采集目标](assets/screenshot/14-Prometheus采集状态.png) | API Server、节点、cAdvisor 和 Pod 共 7/7 UP |
 
-| 层次 | 组件 | 版本 |
-|------|------|------|
-| 应用 | Spring Boot | 3.2.0 |
-| 构建 | Docker (multi-stage) | 24.x |
-| 编排 | minikube (K8s) | v1.28+ |
-| 监控 | Prometheus | v2.48.0 |
-| 可视化 | Grafana | v10.2.3 |
-| 指标 | micrometer + prometheus registry | 内置 |
-| 容器指标 | kube-state-metrics + node-exporter | v2.10 / v1.7 |
+![两个应用副本的 CPU、内存和就绪状态](assets/screenshot/07-grafana面板.png)
 
-## 环境要求
+## 部署结构
 
-- Ubuntu 22.04 虚拟机
-- **2 核 4 GB** 以上
-- 能访问 Docker Hub 或配置的国内镜像源
+```mermaid
+flowchart LR
+  S[task-service 80] --> A[Spring Boot A 8080]
+  S --> B[Spring Boot B 8080]
+  A --> H[H2 Server 9092]
+  B --> H
+  H --> V[(task-db-data)]
+  G[Grafana 30300] --> P[Prometheus 9090]
+  P --> A
+  P --> B
+  P --> K[kubelet / cAdvisor]
+  P --> E[node-exporter / kube-state-metrics]
+  M[metrics-server] --> X[HPA]
+  X --> D[应用 Deployment]
+```
 
-## 快速开始
+虚拟机实测基于 611064d 和现场修复，修复通过 PR #11 归档。双副本共享单节点和单实例数据库，不能抵御整机失效。
 
-### 1. 搭建环境
+## 复现 H2 环境
+
+实测使用 VMware、Ubuntu 24.04、Docker CLI 29.1.3、Minikube 1.39.0 和 Kubernetes / kubectl 1.28.15。使用普通用户运行 Docker 驱动。建议给节点分配 2 核、4 GiB，并为 Ubuntu 另留资源。需要 Bash、curl、Python 3、OpenSSL 和可访问的镜像及 Maven 依赖源。环境安装参考 [setup.sh](setup.sh)，已有环境无需重装。
+
+在仓库根目录执行。首次创建集群使用下列 start 命令，已有默认集群执行 minikube start 即可。
 
 ```bash
-sudo bash setup.sh
+minikube start --driver=docker --cpus=2 --memory=4096 --kubernetes-version=v1.28.15
+minikube addons enable metrics-server
+minikube addons enable default-storageclass
+minikube addons enable storage-provisioner
+kubectl config current-context
+kubectl get nodes
 ```
 
-自动完成：Docker → kubectl → minikube → metrics-server 插件。
-
-### 2. 生成凭据（首次部署）
+确认当前上下文为 minikube、节点 Ready。首次部署运行 `bash scripts/create-secret.sh` 交互设置凭据。已有环境复用原 Secret，不要覆盖数据库密码。
 
 ```bash
-bash scripts/create-secret.sh
+bash deploy.sh --db h2
+kubectl get pods,svc,pvc,hpa -n task-service
 ```
 
-交互式设置数据库凭据与 Grafana 管理员密码（敏感值不入 Git 仓库）。
-也可设置环境变量 `DB_USERNAME` / `DB_PASSWORD` / `GRAFANA_ADMIN_PASSWORD` 后由 deploy.sh 自动生成。
+应用与数据库镜像在节点内构建，不要求推送外部仓库。源码见 [src](src/)，编排见 [k8s](k8s/)。部署后等待约一分钟再检查指标。
 
-### 3. 部署应用 + 监控
+## 访问与验证
+
+应用和 Prometheus 均为 ClusterIP。下列两个转发命令分别在单独终端运行，保持窗口打开。
 
 ```bash
-bash deploy.sh
+kubectl port-forward -n task-service svc/task-service 18089:80
+kubectl port-forward -n task-service svc/prometheus 9090:9090
 ```
 
-自动完成：构建镜像（应用 + h2-server 数据库）→ 部署存储层（PVC）→ 部署应用 → 部署监控栈 → 部署 HPA。
-
-### 4. 加载 Grafana 仪表盘
-
-```bash
-bash load-dashboard.sh
-```
-
-### 5. 验证
-
-```bash
-bash verify.sh
-```
-
-### 6. 故障注入测试
-
-```bash
-bash fault-test.sh
-```
-
-### 单元测试
-
-```bash
-cd src && mvn test
-```
-
-覆盖 TaskController 全部 CRUD 接口（12 用例）与 Task 实体默认值逻辑（3 用例），共 15 个用例，使用 H2 内存库，不依赖外部环境。测试由本地 `mvn test` 与 GitHub Actions CI（`.github/workflows/ci.yml`）执行；镜像构建时保留 `-DskipTests` 以加速（测试已前移至构建前执行）。
-
-## 访问入口
-
-| 服务 | 地址 | 凭据 |
-|------|------|------|
-| Task API | `minikube service task-service -n task-service --url` | - |
-| Prometheus | `kubectl port-forward svc/prometheus 9090:9090 -n task-service` → localhost:9090 | - |
-| Grafana | `http://$(minikube ip):30300` | admin / 密码由 create-secret.sh 设置（仅本地演示环境） |
-
-## 项目结构
-
-```
-├── .github/                    # GitHub 协作模板
-│   ├── pull_request_template.md
-│   └── ISSUE_TEMPLATE/         # feature / bug 模板
-├── assets/
-│   └── screenshot/             # 部署过程截图
-├── docker/
-│   └── h2-server/
-│       └── Dockerfile          # H2 数据库镜像（TCP Server 模式）
-├── docs/
-│   ├── git-workflow.md         # Git 协作工作流规范
-│   ├── test-cases.md           # 验证用例表（27 条，含反向验证）
-│   └── troubleshooting.md      # 排错记录（4 条）+ 设计取舍说明
-├── k8s/
-│   ├── app/                    # 应用编排
-│   │   ├── 00-namespace.yaml
-│   │   ├── 01-configmap.yaml
-│   │   ├── 02-secret.example.yaml   # Secret 键契约模板（真实值由脚本生成）
-│   │   ├── 03-deployment.yaml
-│   │   ├── 04-hpa.yaml
-│   │   └── 05-h2-db.yaml       # PVC + h2-server 数据库
-│   └── monitoring/             # 监控栈
-│       ├── prometheus.yaml
-│       ├── grafana.yaml
-│       ├── kube-state-metrics.yaml
-│       └── node-exporter.yaml
-├── scripts/
-│   └── create-secret.sh        # 凭据生成（敏感值不入 Git）
-├── src/                        # SpringBoot 应用
-│   ├── Dockerfile              # 多阶段构建（非 root，UID 1000）
-│   ├── pom.xml
-│   ├── src/main/...            # 应用代码
-│   └── src/test/...            # 单元测试（15 用例）
-├── setup.sh                    # 环境一键搭建
-├── deploy.sh                   # 部署一键执行
-├── verify.sh                   # 验证脚本
-├── fault-test.sh               # 故障注入测试
-├── load-dashboard.sh           # Grafana 面板加载
-├── grafana-dashboard.json      # 自定义监控面板
-├── report/                     # 实验报告
-├── slides/                     # 答辩 PPT
-└── readme.md
-```
-
-## 分工
-
-| 成员 | 职责 |
-|------|------|
-| 成员A（组长） | 环境与构建：Dockerfile + K8s 编排 + 滚动更新配置 |
-| 成员B | 验证与运维：Prometheus/Grafana + 故障注入 + HPA 测试 |
-
-## 设计文档
-
-详见 `report/期末综合实践作业报告.docx`
-
----
-
-*第18组 | 数据科学与大数据技术 | 云计算技术期末综合实践*
+- 应用健康检查 http://127.0.0.1:18089/actuator/health ，任务列表 http://127.0.0.1:18089/api/tasks
+- 采集状态 http://127.0.0.1:9090/targets 。Grafana 地址用 `echo "http://$(minikube ip):30300"` 查看，使用部署时设置的管理员凭据。
+- 验证前按 Ctrl+C 关闭手动转发。`bash verify.sh` 会创建测试任务并重建应用 Pod，可能短暂中断服务。仅在实验环境运行。
 
 ## 部署更新和实测
+
 
 在 Ubuntu 单节点 Minikube Docker 环境使用 Bash、Python 3 和 OpenSSL。先确认 kubectl 当前指向实验集群。使用 deploy.sh 部署，脚本根据本地镜像 ID 打标签，并把配置和凭据版本写入 Pod 模板。直接 apply 原始清单不会执行这些步骤。
 

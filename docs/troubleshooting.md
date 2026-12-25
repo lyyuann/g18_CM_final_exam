@@ -1,4 +1,19 @@
-# 排错记录
+# 部署问题与处理记录
+
+## 本轮 H2 环境复测
+
+| 现象 | 定位与原因 | 处置 | 复测与预防 |
+|---|---|---|---|
+| cAdvisor 报 x509 | RBAC 允许读取，但证书仅有 DNS:minikube，默认 CA 校验返回 19 | 用 scripts/kubelet-ca.sh 校验并导入节点公开证书链，采集时指定 minikube | 目标恢复 UP。证书轮换后重新加载，保留 TLS 校验。证据 [10a](../assets/screenshot/10a-采集证书报错.png) [10b](../assets/screenshot/10b-证书链验证.png) |
+| 目标 UP，面板无数据 | 原始 Pod 汇总样本的 container 为空，旧查询将它排除 | 限定 job、namespace 与 pod，使用空标签汇总 | CPU 和内存各两条。更换运行时先查标签。证据 [11a](../assets/screenshot/11a-指标标签排查.png) [11b](../assets/screenshot/11b-指标采集通过.png) |
+| 创建任务 HTTP 415 | 原始请求未声明 JSON，空响应触发解析错误 | 显式设置 Content-Type，成功回读后才允许重建 | 任务 2881 可读。证据 [12a](../assets/screenshot/12a-任务创建失败.png) [09](../assets/screenshot/09-H2数据库重建.png) |
+| curl 无法解析 URL | ClusterIP 的 minikube service 输出不能直接作为 URL | 使用本机 18088 端口转发 | H2 重建通过，退出时回收转发进程 |
+| 17 项通过、4 项失败 | 手动请求返回 200 和 201，原端口占用或时序未单独证实 | 使用 127.0.0.1:18089，等待 5 秒 | 21 项通过。复发时记录转发日志与响应码。证据 [02](../assets/screenshot/02-verify全项PASS.png) |
+
+## 早期版本排错存档
+
+以下保留当时的配置和诊断过程。当前 HPA 使用 CPU 单指标，实际操作以[首页](../readme.md)为准。
+
 
 > 每条记录按「现象 → 定位过程 → 根因 → 修复方案 → 验证结果」五要素整理，可按文档重演定位过程。
 
