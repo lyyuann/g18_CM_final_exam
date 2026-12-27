@@ -2,7 +2,7 @@
 
 第 18 组 · 任务管理服务。两个 Spring Boot 副本共用 H2 Server，Prometheus 分别采集应用与节点指标，Grafana 展示请求、资源占用和副本变化。
 
-[实验报告](report/期末综合实践作业报告.docx) · [测试用例](docs/test-cases.md) · [故障排查](docs/troubleshooting.md) · [实验截图](assets/screenshot/截图索引.md) · [分工与合并记录](docs/git-workflow.md) · [答辩材料](slides/)
+[实验报告](report/期末综合实践作业报告.docx) · [测试用例](docs/test-cases.md) · [故障排查](docs/troubleshooting.md) · [实验截图](assets/screenshot/截图索引.md) · [分工与合并记录](docs/git-workflow.md) · [答辩 PPT](slides/答辩.pptx)
 
 ## 实测结果
 
